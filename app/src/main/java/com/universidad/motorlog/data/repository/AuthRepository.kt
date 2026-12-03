@@ -12,14 +12,29 @@ class AuthRepository(
 ) {
     suspend fun login(email: String, password: String): Result<AuthResponse> {
         return try {
-            val response = api.login(AuthRequest(email, password))
+            val cleanEmail = email.trim().lowercase()
+            val response = api.login(AuthRequest(cleanEmail, password))
             if (response.isSuccessful && response.body() != null) {
                 val body = response.body()!!
+                val resolvedName = body.fullName ?: cleanEmail.substringBefore("@")
+                val resolvedEmail = body.email ?: cleanEmail
                 sessionManager.saveSession(
                     token = body.token,
-                    fullName = body.fullName ?: email.substringBefore("@"),
-                    email = body.email ?: email
+                    fullName = resolvedName,
+                    email = resolvedEmail
                 )
+                try {
+                    api.registerSession(
+                        com.universidad.motorlog.data.remote.SessionRegisterRequest(
+                            deviceId = sessionManager.getOrCreateDeviceId(),
+                            deviceName = sessionManager.getDeviceModelLabel(),
+                            osVersion = sessionManager.getOsVersionLabel()
+                        )
+                    )
+                } catch (_: Exception) {
+                    // Si falla el registro inmediato de sesión, SesionesActivasScreen lo reintentará al abrir
+                }
+                sessionManager.setPendingBiometricCredentials(resolvedEmail, resolvedName, password)
                 Result.success(body)
             } else {
                 Result.failure(Exception("Credenciales incorrectas (${response.code()})"))
@@ -31,14 +46,19 @@ class AuthRepository(
 
     suspend fun register(name: String, email: String, password: String): Result<AuthResponse> {
         return try {
-            val response = api.register(RegisterRequest(fullName = name, email = email, password = password))
+            val cleanEmail = email.trim().lowercase()
+            val cleanName = name.trim()
+            val response = api.register(RegisterRequest(fullName = cleanName, email = cleanEmail, password = password))
             if (response.isSuccessful && response.body() != null) {
                 val body = response.body()!!
+                val resolvedName = body.fullName ?: cleanName
+                val resolvedEmail = body.email ?: cleanEmail
                 sessionManager.saveSession(
                     token = body.token,
-                    fullName = body.fullName ?: body.fullName ?: name,
-                    email = body.email ?: email
+                    fullName = resolvedName,
+                    email = resolvedEmail
                 )
+                sessionManager.setPendingBiometricCredentials(resolvedEmail, resolvedName, password)
                 Result.success(body)
             } else {
                 Result.failure(Exception("Error al registrar cuenta (${response.code()})"))

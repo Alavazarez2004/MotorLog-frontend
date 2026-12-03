@@ -1,5 +1,6 @@
 package com.universidad.motorlog.presentation.acceso
 
+import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,28 @@ import com.universidad.motorlog.navigation.Screen
 import com.universidad.motorlog.presentation.components.PistonLoadingAnimation
 import com.universidad.motorlog.ui.theme.*
 
+private fun detectarErrorNombre(input: String, esEnvioFinal: Boolean): String? {
+    if (esEnvioFinal && input.isBlank()) {
+        return "Debes ingresar tu nombre completo."
+    }
+    if (input.any { it.isDigit() }) {
+        return "No puedes ingresar números en el nombre."
+    }
+    if (input.any { it in "áéíóúÁÉÍÓÚüÜñÑàèìòùÀÈÌÒÙ" }) {
+        return "No puedes ingresar tildes ni caracteres especiales en el nombre."
+    }
+    if (input.contains("  ")) {
+        return "No puedes ingresar doble espacio o más."
+    }
+    if (input.any { !it.isLetter() && it != ' ' }) {
+        return "No puedes ingresar símbolos en el nombre."
+    }
+    if (esEnvioFinal && !input.trim().matches(Regex("^[a-zA-Z]+( [a-zA-Z]+)*$"))) {
+        return "Usa solo letras sin tildes y un espacio entre cada palabra."
+    }
+    return null
+}
+
 @Composable
 fun RegisterScreen(
     navController: NavController,
@@ -35,6 +58,7 @@ fun RegisterScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var alertMessage by remember { mutableStateOf<String?>(null) }
 
     val uiState by authViewModel.uiState.collectAsState()
 
@@ -45,6 +69,19 @@ fun RegisterScreen(
                 popUpTo(Screen.Welcome.route) { inclusive = true }
             }
         }
+    }
+
+    if (alertMessage != null) {
+        AlertDialog(
+            onDismissRequest = { alertMessage = null },
+            title = { Text("Dato no permitido", fontWeight = FontWeight.Bold) },
+            text = { Text(alertMessage!!) },
+            confirmButton = {
+                TextButton(onClick = { alertMessage = null }) {
+                    Text("Entendido", color = MotorLogOrange, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     if (uiState is AuthUiState.Loading) {
@@ -88,16 +125,21 @@ fun RegisterScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Nombre: bloquea números y símbolos al escribir
+            // Nombre completo con alerta ante números, símbolos, tildes o doble espacio
             Text("Nombre completo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MotorLogTextPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = name,
                 onValueChange = { input ->
-                    name = input.filter { it.isLetter() || it.isWhitespace() }
+                    val error = detectarErrorNombre(input, esEnvioFinal = false)
+                    if (error != null) {
+                        alertMessage = error
+                    } else {
+                        name = input
+                    }
                     if (uiState is AuthUiState.Error) authViewModel.resetState()
                 },
-                placeholder = { Text("Miguel Ángel", fontSize = 13.sp) },
+                placeholder = { Text("Miguel Angel", fontSize = 13.sp) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
@@ -110,13 +152,13 @@ fun RegisterScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Correo: solo permite letras, números, '@' y '.'
+            // Correo electrónico
             Text("Correo electrónico", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MotorLogTextPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = email,
                 onValueChange = { input ->
-                    email = input.filter { it.isLetterOrDigit() || it == '@' || it == '.' }
+                    email = input.trim()
                     if (uiState is AuthUiState.Error) authViewModel.resetState()
                 },
                 placeholder = { Text("ejemplo@correo.com", fontSize = 13.sp) },
@@ -132,7 +174,7 @@ fun RegisterScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Contraseña: muestra progreso hacia el mínimo de 6 caracteres
+            // Contraseña
             Text("Contraseña", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MotorLogTextPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -185,7 +227,17 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Button(
-                onClick = { authViewModel.register(name, email, password) },
+                onClick = {
+                    val errorNombre = detectarErrorNombre(name, esEnvioFinal = true)
+                    when {
+                        errorNombre != null -> alertMessage = errorNombre
+                        !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() ->
+                            alertMessage = "Ingresa un correo electrónico válido (ejemplo@dominio.com)."
+                        password.length < 6 ->
+                            alertMessage = "La contraseña debe tener al menos 6 caracteres."
+                        else -> authViewModel.register(name.trim(), email.trim().lowercase(), password)
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),

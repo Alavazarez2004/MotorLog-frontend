@@ -1,7 +1,10 @@
 package com.universidad.motorlog.presentation.garage
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.universidad.motorlog.data.model.TransferResponse
 import com.universidad.motorlog.data.model.VehicleRequest
 import com.universidad.motorlog.data.model.VehicleResponse
 import com.universidad.motorlog.data.repository.VehicleRepository
@@ -27,7 +30,6 @@ class GarageViewModel(private val repository: VehicleRepository) : ViewModel() {
     private val _actionError = MutableStateFlow<String?>(null)
     val actionError: StateFlow<String?> = _actionError.asStateFlow()
 
-    // Estados de tu catálogo propio (Marca -> Modelo -> Año)
     private val _makes = MutableStateFlow<List<String>>(emptyList())
     val makes: StateFlow<List<String>> = _makes.asStateFlow()
 
@@ -42,6 +44,15 @@ class GarageViewModel(private val repository: VehicleRepository) : ViewModel() {
 
     private val _catalogError = MutableStateFlow<String?>(null)
     val catalogError: StateFlow<String?> = _catalogError.asStateFlow()
+
+    private val _incomingTransfers = MutableStateFlow<List<TransferResponse>>(emptyList())
+    val incomingTransfers: StateFlow<List<TransferResponse>> = _incomingTransfers.asStateFlow()
+
+    private val _activeTransfer = MutableStateFlow<TransferResponse?>(null)
+    val activeTransfer: StateFlow<TransferResponse?> = _activeTransfer.asStateFlow()
+
+    private val _isTransferLoading = MutableStateFlow(false)
+    val isTransferLoading: StateFlow<Boolean> = _isTransferLoading.asStateFlow()
 
     fun clearActionError() {
         _actionError.value = null
@@ -60,11 +71,20 @@ class GarageViewModel(private val repository: VehicleRepository) : ViewModel() {
         }
     }
 
-    fun addVehicle(request: VehicleRequest, onSuccess: () -> Unit) {
+    fun addVehicle(
+        request: VehicleRequest,
+        photoUri: Uri? = null,
+        context: Context? = null,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _actionError.value = null
             repository.createVehicle(request)
-                .onSuccess {
+                .onSuccess { created ->
+                    if (photoUri != null && context != null) {
+                        repository.uploadVehiclePhoto(context, created.id, photoUri)
+                            .onFailure { _actionError.value = it.message }
+                    }
                     loadVehicles()
                     onSuccess()
                 }
@@ -72,12 +92,24 @@ class GarageViewModel(private val repository: VehicleRepository) : ViewModel() {
         }
     }
 
-    fun updateVehicle(id: Long, request: VehicleRequest, onSuccess: () -> Unit) {
+    fun updateVehicle(
+        id: Long,
+        request: VehicleRequest,
+        photoUri: Uri? = null,
+        context: Context? = null,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _actionError.value = null
             repository.updateVehicle(id, request)
                 .onSuccess { updated ->
-                    _selectedVehicle.value = updated
+                    var finalVehicle = updated
+                    if (photoUri != null && context != null) {
+                        repository.uploadVehiclePhoto(context, id, photoUri)
+                            .onSuccess { withPhoto -> finalVehicle = withPhoto }
+                            .onFailure { _actionError.value = it.message }
+                    }
+                    _selectedVehicle.value = finalVehicle
                     loadVehicles()
                     onSuccess()
                 }
@@ -137,6 +169,75 @@ class GarageViewModel(private val repository: VehicleRepository) : ViewModel() {
                 .onSuccess { _years.value = it }
                 .onFailure { _catalogError.value = it.message }
             _catalogLoading.value = false
+        }
+    }
+
+    fun selectTransfer(transfer: TransferResponse) {
+        _actionError.value = null
+        _activeTransfer.value = transfer
+    }
+
+    fun loadPendingTransfers() {
+        viewModelScope.launch {
+            repository.getIncomingTransfers().onSuccess { _incomingTransfers.value = it }
+            repository.getOutgoingTransfers().onSuccess { list ->
+                if (_activeTransfer.value == null && list.isNotEmpty()) {
+                    _activeTransfer.value = list.first()
+                }
+            }
+        }
+    }
+
+    fun requestVehicleTransfer(vehicleId: Long, targetEmail: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isTransferLoading.value = true
+            _actionError.value = null
+            repository.requestTransfer(vehicleId, targetEmail)
+                .onSuccess { transfer ->
+                    _activeTransfer.value = transfer
+                    _isTransferLoading.value = false
+                    onSuccess()
+                }
+                .onFailure {
+                    _actionError.value = it.message
+                    _isTransferLoading.value = false
+                }
+        }
+    }
+
+    fun acceptVehicleTransfer(transferId: Long, code: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isTransferLoading.value = true
+            _actionError.value = null
+            repository.acceptTransfer(transferId, code)
+                .onSuccess {
+                    _activeTransfer.value = null
+                    _isTransferLoading.value = false
+                    loadVehicles()
+                    loadPendingTransfers()
+                    onSuccess()
+                }
+                .onFailure {
+                    _actionError.value = it.message
+                    _isTransferLoading.value = false
+                }
+        }
+    }
+
+    fun cancelVehicleTransfer(transferId: Long, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isTransferLoading.value = true
+            _actionError.value = null
+            repository.cancelTransfer(transferId)
+                .onSuccess {
+                    _activeTransfer.value = null
+                    _isTransferLoading.value = false
+                    onSuccess()
+                }
+                .onFailure {
+                    _actionError.value = it.message
+                    _isTransferLoading.value = false
+                }
         }
     }
 }

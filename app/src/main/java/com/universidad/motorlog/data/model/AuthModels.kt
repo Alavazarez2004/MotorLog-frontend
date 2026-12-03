@@ -39,16 +39,19 @@ data class VehicleResponse(
 
 // --- BITÁCORA / INTERVENCIONES ---
 data class MaintenanceLogRequest(
-    val vehicleId: Long,
     val category: String,
     val title: String,
-    val date: String,
     val mileage: Int,
-    val notes: String? = null,
-    val referenceCode: String? = null,
+    val description: String? = null,
+    val partNumbers: String? = null,
     val compatibility: String? = null,
     val provider: String? = null,
-    val cost: Double? = null
+    val wiringDetails: String? = null,
+    val cost: Double? = null,
+    val date: String, // Formato ISO yyyy-MM-dd
+    val keepEvidenceUrls: List<String>? = null,
+    val mechanicName: String? = null,
+    val mechanicRating: Int? = null
 )
 
 data class MaintenanceLogResponse(
@@ -56,11 +59,27 @@ data class MaintenanceLogResponse(
     val vehicleId: Long,
     val category: String,
     val title: String,
-    val date: String,
-    val mileage: Int,
-    val notes: String? = null,
-    val referenceCode: String? = null,
+    val mileage: Int = 0,
+    val description: String? = null,
+    val partNumbers: String? = null,
     val compatibility: String? = null,
     val provider: String? = null,
-    val cost: Double? = null
+    val wiringDetails: String? = null,
+    val cost: Double? = null,
+    val date: String,
+    val evidenceUrls: List<String> = emptyList(),
+    val createdAt: String? = null,
+    val mechanicName: String? = null,
+    val mechanicRating: Int? = null
+)
+
+data class TransferResponse(
+    val id: Long,
+    val vehicleId: Long,
+    val vehicleLabel: String,
+    val vehicleYear: Int,
+    val fromUserName: String,
+    val fromUserEmail: String,
+    val toUserEmail: String,
+    val status: String
 )

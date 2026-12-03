@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
@@ -24,6 +25,7 @@ import com.universidad.motorlog.data.local.SessionManager
 import com.universidad.motorlog.navigation.Screen
 import com.universidad.motorlog.ui.theme.*
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Info
 
 @Composable
 fun PerfilAjustesScreen(
@@ -32,7 +34,16 @@ fun PerfilAjustesScreen(
 ) {
     val userName by sessionManager.userNameFlow.collectAsState(initial = "Usuario")
     val userEmail by sessionManager.userEmailFlow.collectAsState(initial = "")
+    val biometricAccounts by sessionManager.biometricAccountsFlow.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+
+    var showPersonalDataDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+
+    val currentEmail = userEmail?.trim()?.lowercase().orEmpty()
+    val hasBiometrics = currentEmail.isNotBlank() &&
+            biometricAccounts.any { it.email.equals(currentEmail, ignoreCase = true) }
 
     val displayName = userName?.takeIf { it.isNotBlank() } ?: "Usuario MotorLog"
     val initials = displayName
@@ -41,6 +52,71 @@ fun PerfilAjustesScreen(
         .take(2)
         .joinToString("") { it.first().uppercase() }
         .ifBlank { "ML" }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = { Text("Acerca de MotorLog", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Versión: 1.0.0 (MotorLog Mobile)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Plataforma: Android (Jetpack Compose) + Spring Boot 3.2.5 / MySQL", fontSize = 12.sp, color = MotorLogTextSecondary)
+                    Text("Proyecto académico: Bitácora vehicular, mantenimiento y traspaso verificable.", fontSize = 12.sp, color = MotorLogTextPrimary)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("Cerrar", color = MotorLogOrange, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (showPersonalDataDialog) {
+        AlertDialog(
+            onDismissRequest = { showPersonalDataDialog = false },
+            title = { Text("Datos personales", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Nombre registrado:", fontSize = 11.sp, color = MotorLogTextSecondary)
+                    Text(displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MotorLogTextPrimary)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Correo electrónico:", fontSize = 11.sp, color = MotorLogTextSecondary)
+                    Text(
+                        text = currentEmail.ifBlank { "No disponible en la sesión actual" },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MotorLogTextPrimary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPersonalDataDialog = false }) {
+                    Text("Cerrar", color = MotorLogOrange, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text("Privacidad del historial", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Tu garaje y bitácora de intervenciones están asociados únicamente a tu cuenta autenticada. " +
+                            "El traspaso de propiedad de un vehículo requiere confirmación mediante código OTP antes de cambiar de propietario.",
+                    fontSize = 13.sp,
+                    color = MotorLogTextPrimary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text("Entendido", color = MotorLogOrange, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -70,18 +146,63 @@ fun PerfilAjustesScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(displayName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MotorLogTextPrimary)
-                        if (!userEmail.isNullOrBlank()) {
-                            Text(userEmail!!, fontSize = 12.sp, color = MotorLogTextSecondary)
+                        if (currentEmail.isNotBlank()) {
+                            Text(currentEmail, fontSize = 12.sp, color = MotorLogTextSecondary)
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            ProfileMenuItem(Icons.Default.Person, "Datos personales") {}
-            ProfileMenuItem(Icons.Default.Lock, "Seguridad y acceso") { navController.navigate(Screen.SeguridadAcceso.route) }
-            ProfileMenuItem(Icons.Default.Shield, "Privacidad del historial") {}
+            // Estado de huella vinculada a esta cuenta
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MotorLogSurface
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Fingerprint,
+                        contentDescription = null,
+                        tint = if (hasBiometrics) MotorLogOrange else MotorLogTextSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Acceso con huella", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MotorLogTextPrimary)
+                        Text(
+                            text = if (hasBiometrics) "Vinculada a esta cuenta" else "No vinculada en este dispositivo",
+                            fontSize = 11.sp,
+                            color = MotorLogTextSecondary
+                        )
+                    }
+                    if (hasBiometrics) {
+                        TextButton(onClick = { sessionManager.removeBiometricAccount(currentEmail) }) {
+                            Text("Desvincular", fontSize = 12.sp, color = MotorLogError, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            ProfileMenuItem(Icons.Default.Info, "Acerca de") {
+                showAboutDialog = true
+            }
+
+            ProfileMenuItem(Icons.Default.Person, "Datos personales") {
+                showPersonalDataDialog = true
+            }
+            ProfileMenuItem(Icons.Default.Lock, "Seguridad y acceso") {
+                navController.navigate(Screen.SeguridadAcceso.route)
+            }
+            ProfileMenuItem(Icons.Default.Shield, "Privacidad del historial") {
+                showPrivacyDialog = true
+            }
         }
 
         Surface(

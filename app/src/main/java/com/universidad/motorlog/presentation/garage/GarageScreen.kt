@@ -16,12 +16,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.universidad.motorlog.data.model.VehicleResponse
+import com.universidad.motorlog.data.remote.ApiConfig
 import com.universidad.motorlog.navigation.Screen
 import com.universidad.motorlog.presentation.components.PistonLoadingAnimation
 import com.universidad.motorlog.ui.theme.*
@@ -32,9 +36,11 @@ fun GarageScreen(
     garageViewModel: GarageViewModel
 ) {
     val uiState by garageViewModel.uiState.collectAsState()
+    val incomingTransfers by garageViewModel.incomingTransfers.collectAsState()
 
     LaunchedEffect(Unit) {
         garageViewModel.loadVehicles()
+        garageViewModel.loadPendingTransfers()
     }
 
     Column(
@@ -50,6 +56,48 @@ fun GarageScreen(
         Text("Tus vehículos y su historial de mantenimiento.", fontSize = 12.sp, color = MotorLogTextSecondary)
 
         Spacer(modifier = Modifier.height(20.dp))
+
+        if (incomingTransfers.isNotEmpty()) {
+            val pending = incomingTransfers.first()
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp)
+                    .clickable {
+                        garageViewModel.selectTransfer(pending)
+                        navController.navigate(Screen.TransferenciaAutorizar.route)
+                    },
+                shape = RoundedCornerShape(12.dp),
+                color = MotorLogOrange.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, MotorLogOrange)
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "TRANSFERENCIA ENTRANTE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MotorLogOrange
+                        )
+                        Text(
+                            text = "${pending.vehicleLabel} (${pending.vehicleYear})",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MotorLogTextPrimary
+                        )
+                        Text(
+                            text = "De: ${pending.fromUserName} · Toca para ingresar código",
+                            fontSize = 11.sp,
+                            color = MotorLogTextSecondary
+                        )
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MotorLogOrange)
+                }
+            }
+        }
 
         when (val state = uiState) {
             is GarageUiState.Loading -> {
@@ -177,6 +225,7 @@ private fun EmptyGarageContent(onAddClick: () -> Unit) {
 private fun RealVehicleCard(vehicle: VehicleResponse, onClick: () -> Unit) {
     val isMoto = vehicle.type?.contains("moto", ignoreCase = true) == true
     val icon = if (isMoto) Icons.Default.TwoWheeler else Icons.Default.DirectionsCar
+    val fullPhotoUrl = ApiConfig.buildImageUrl(vehicle.photoUrl)
 
     Surface(
         modifier = Modifier
@@ -190,15 +239,27 @@ private fun RealVehicleCard(vehicle: VehicleResponse, onClick: () -> Unit) {
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = MotorLogOrange.copy(alpha = 0.12f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = MotorLogOrange)
+            if (fullPhotoUrl != null) {
+                AsyncImage(
+                    model = fullPhotoUrl,
+                    contentDescription = "${vehicle.make} ${vehicle.model}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MotorLogOrange.copy(alpha = 0.12f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = null, tint = MotorLogOrange)
+                    }
                 }
             }
+
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

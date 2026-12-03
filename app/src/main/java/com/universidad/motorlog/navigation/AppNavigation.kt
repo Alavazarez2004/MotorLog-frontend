@@ -91,6 +91,10 @@ fun AppNavigation() {
         GarageViewModel(appContainer.vehicleRepository)
     }
 
+    val maintenanceViewModel: MaintenanceViewModel = viewModel {
+        MaintenanceViewModel(appContainer.maintenanceRepository)
+    }
+
     Scaffold(
         bottomBar = {
             if (currentRoute in bottomBarRoutes) {
@@ -107,7 +111,9 @@ fun AppNavigation() {
             modifier = Modifier.padding(innerPadding)
         ) {
             // Splash
-            composable(Screen.Splash.route) { SplashScreen(navController) }
+            composable(Screen.Splash.route) {
+                SplashScreen(navController = navController, sessionManager = appContainer.sessionManager)
+            }
 
             // Acceso
             composable(Screen.Welcome.route) { WelcomeScreen(navController) }
@@ -144,32 +150,76 @@ fun AppNavigation() {
             }
 
             // Garage
-            composable(Screen.FirstVehicle.route) { FirstVehicleScreen(navController) }
+            composable(Screen.FirstVehicle.route) {
+                FirstVehicleScreen(navController = navController, sessionManager = appContainer.sessionManager)
+            }
             composable(Screen.Garage.route) {
                 GarageScreen(navController = navController, garageViewModel = garageViewModel)
             }
             composable(Screen.AddVehicle.route) {
                 AddVehicleScreen(navController = navController, garageViewModel = garageViewModel)
             }
-            composable(Screen.VehicleDetail.route) { VehicleDetailScreen(navController) }
+            composable(Screen.VehicleDetail.route) {
+                VehicleDetailScreen(
+                    navController = navController,
+                    garageViewModel = garageViewModel,
+                    maintenanceViewModel = maintenanceViewModel
+                )
+            }
             composable(Screen.EditVehicle.route) {
                 EditVehicleScreen(navController = navController, garageViewModel = garageViewModel)
             }
 
             // Bitácora
-            composable(Screen.Bitacora.route) { BitacoraScreen(navController) }
+            composable(Screen.Bitacora.route) {
+                BitacoraScreen(
+                    navController = navController,
+                    garageViewModel = garageViewModel,
+                    maintenanceViewModel = maintenanceViewModel
+                )
+            }
 
             // Intervención
-            composable(Screen.IntervencionDatos.route) { IntervencionDatosScreen(navController) }
-            composable(Screen.IntervencionDetalles.route) { IntervencionDetallesScreen(navController) }
-            composable(Screen.IntervencionEvidencias.route) { IntervencionEvidenciasScreen(navController) }
-            composable(Screen.IntervencionRevision.route) { IntervencionRevisionScreen(navController) }
-            composable(Screen.IntervencionDetalle.route) { IntervencionDetalleScreen(navController) }
-            composable(Screen.IntervencionVisor.route) { IntervencionVisorScreen(navController) }
-            composable(Screen.IntervencionEditar.route) { InterventionEditorScreen(navController) }
+            composable(Screen.IntervencionDatos.route) {
+                IntervencionDatosScreen(navController = navController, maintenanceViewModel = maintenanceViewModel)
+            }
+            composable(Screen.IntervencionDetalles.route) {
+                IntervencionDetallesScreen(navController = navController, maintenanceViewModel = maintenanceViewModel)
+            }
+            composable(Screen.IntervencionEvidencias.route) {
+                IntervencionEvidenciasScreen(navController = navController, maintenanceViewModel = maintenanceViewModel)
+            }
+            composable(Screen.IntervencionRevision.route) {
+                IntervencionRevisionScreen(
+                    navController = navController,
+                    garageViewModel = garageViewModel,
+                    maintenanceViewModel = maintenanceViewModel
+                )
+            }
+            composable(Screen.IntervencionDetalle.route) {
+                IntervencionDetalleScreen(navController = navController, maintenanceViewModel = maintenanceViewModel)
+            }
+            composable(Screen.IntervencionVisor.route) {
+                IntervencionVisorScreen(navController = navController, maintenanceViewModel = maintenanceViewModel)
+            }
+            composable(Screen.IntervencionEditar.route) {
+                InterventionEditorScreen(
+                    navController = navController,
+                    garageViewModel = garageViewModel,
+                    maintenanceViewModel = maintenanceViewModel
+                )
+            }
 
             // Historial
-            composable(Screen.HistorialSearch.route) { HistorialSearchScreen(navController) }
+            composable(Screen.HistorialSearch.route) {
+                HistorialSearchScreen(
+                    navController = navController,
+                    vehicleRepository = appContainer.vehicleRepository,
+                    maintenanceRepository = appContainer.maintenanceRepository,
+                    garageViewModel = garageViewModel,
+                    maintenanceViewModel = maintenanceViewModel
+                )
+            }
 
             // Cuenta
             composable(Screen.PerfilAjustes.route) {
@@ -178,13 +228,27 @@ fun AppNavigation() {
                     sessionManager = appContainer.sessionManager
                 )
             }
-            composable(Screen.SeguridadAcceso.route) { SeguridadAccesoScreen(navController) }
-            composable(Screen.SesionesActivas.route) { SesionesActivasScreen(navController) }
+            composable(Screen.SeguridadAcceso.route) {
+                SeguridadAccesoScreen(navController = navController, sessionManager = appContainer.sessionManager)
+            }
+            composable(Screen.SesionesActivas.route) {
+                SesionesActivasScreen(
+                    navController = navController,
+                    sessionManager = appContainer.sessionManager,
+                    apiService = appContainer.apiService
+                )
+            }
 
             // Transferencia
-            composable(Screen.TransferenciaConfirmar.route) { TransferenciaConfirmarScreen(navController) }
-            composable(Screen.TransferenciaAutorizar.route) { TransferenciaAutorizarScreen(navController) }
-            composable(Screen.TransferenciaPendiente.route) { TransferenciaPendienteScreen(navController) }
+            composable(Screen.TransferenciaConfirmar.route) {
+                TransferenciaConfirmarScreen(navController = navController, garageViewModel = garageViewModel)
+            }
+            composable(Screen.TransferenciaAutorizar.route) {
+                TransferenciaAutorizarScreen(navController = navController, garageViewModel = garageViewModel)
+            }
+            composable(Screen.TransferenciaPendiente.route) {
+                TransferenciaPendienteScreen(navController = navController, garageViewModel = garageViewModel)
+            }
         }
     }
 }

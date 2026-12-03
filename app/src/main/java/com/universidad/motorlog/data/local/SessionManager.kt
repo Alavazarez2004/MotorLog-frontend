@@ -38,6 +38,29 @@ class SessionManager(context: Context) {
     private val _biometricAccountsFlow = MutableStateFlow(loadBiometricAccounts())
     val biometricAccountsFlow: StateFlow<List<BiometricAccount>> = _biometricAccountsFlow.asStateFlow()
 
+    // Credenciales temporales en RAM mientras el usuario decide si vincula su huella
+    private var pendingBioAccount: BiometricAccount? = null
+
+    fun setPendingBiometricCredentials(email: String, fullName: String, password: String) {
+        pendingBioAccount = BiometricAccount(
+            email = email.trim().lowercase(),
+            fullName = fullName.trim(),
+            savedPassword = password
+        )
+    }
+
+    fun confirmPendingBiometricBinding() {
+        val pending = pendingBioAccount ?: return
+        if (pending.savedPassword.isNotBlank()) {
+            bindBiometricAccount(pending.email, pending.fullName, pending.savedPassword)
+        }
+        pendingBioAccount = null
+    }
+
+    fun clearPendingBiometricCredentials() {
+        pendingBioAccount = null
+    }
+
     // --- SESIÓN ACTIVA ---
     fun saveSession(token: String, email: String, fullName: String = "") {
         prefs.edit()
@@ -54,6 +77,7 @@ class SessionManager(context: Context) {
     fun getActiveFullName(): String? = prefs.getString("active_full_name", null)
 
     fun clearSession() {
+        pendingBioAccount = null
         prefs.edit()
             .remove("active_token")
             .remove("active_email")
@@ -66,17 +90,21 @@ class SessionManager(context: Context) {
     fun logout() = clearSession()
 
     // --- HUELLAS POR USUARIO ---
-    fun bindBiometricsToCurrentUser(password: String = "") {
-        val email = getActiveEmail() ?: return
-        val fullName = getActiveFullName() ?: email
-        bindBiometricAccount(email, fullName, password)
+    fun bindBiometricsToCurrentUser() {
+        confirmPendingBiometricBinding()
     }
 
     fun bindBiometricAccount(email: String, fullName: String, password: String) {
         val current = loadBiometricAccounts()
             .filterNot { it.email.equals(email, ignoreCase = true) }
             .toMutableList()
-        current.add(BiometricAccount(email = email.trim(), fullName = fullName, savedPassword = password))
+        current.add(
+            BiometricAccount(
+                email = email.trim().lowercase(),
+                fullName = fullName.trim(),
+                savedPassword = password
+            )
+        )
         saveBiometricAccounts(current)
     }
 
@@ -86,7 +114,7 @@ class SessionManager(context: Context) {
     }
 
     fun isBiometricEnabledFor(email: String): Boolean =
-        loadBiometricAccounts().any { it.email.equals(email, ignoreCase = true) }
+        loadBiometricAccounts().any { it.email.equals(email.trim(), ignoreCase = true) }
 
     private fun saveBiometricAccounts(list: List<BiometricAccount>) {
         val array = JSONArray()
@@ -118,4 +146,25 @@ class SessionManager(context: Context) {
             emptyList()
         }
     }
+    fun registerBiometricAccount(email: String, fullName: String) {}
+
+    fun getOrCreateDeviceId(): String {
+        val existing = prefs.getString("device_uuid", null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString("device_uuid", created).apply()
+        return created
+    }
+
+    fun getDeviceModelLabel(): String {
+        val raw = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
+        return raw.split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word ->
+                word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+            }
+            .ifBlank { "Dispositivo Android" }
+    }
+
+    fun getOsVersionLabel(): String = "Android ${android.os.Build.VERSION.RELEASE}"
 }
