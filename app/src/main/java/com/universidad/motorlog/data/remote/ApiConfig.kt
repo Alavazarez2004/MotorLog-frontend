@@ -1,7 +1,7 @@
 package com.universidad.motorlog.data.remote
 
 object ApiConfig {
-    const val BASE_URL: String = "http://54.167.42.79" +
+    const val BASE_URL: String = "http://54.90.220.51" +
             ":8080/"
 
     fun buildImageUrl(rawPath: String?): String? {
