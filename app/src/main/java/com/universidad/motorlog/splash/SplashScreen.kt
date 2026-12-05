@@ -11,17 +11,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.universidad.motorlog.data.local.SessionManager
 import com.universidad.motorlog.navigation.Screen
 import com.universidad.motorlog.presentation.components.PistonLoadingAnimation
 import com.universidad.motorlog.ui.theme.*
 import kotlinx.coroutines.delay
 
 @Composable
-fun SplashScreen(navController: NavController) {
-    // Simula 2.5 segundos de carga antes de ir a WelcomeScreen
+fun SplashScreen(
+    navController: NavController,
+    sessionManager: SessionManager
+) {
     LaunchedEffect(key1 = true) {
-        delay(2500L)
-        navController.navigate(Screen.Welcome.route) {
+        delay(2000L)
+        val hasSession = !sessionManager.getToken().isNullOrBlank()
+        val destination = if (hasSession) Screen.Garage.route else Screen.Welcome.route
+        navController.navigate(destination) {
             popUpTo(Screen.Splash.route) { inclusive = true }
         }
     }
@@ -36,7 +41,6 @@ fun SplashScreen(navController: NavController) {
     ) {
         Spacer(modifier = Modifier.height(40.dp))
 
-        // Encabezado principal
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "MotorLog",
@@ -54,12 +58,10 @@ fun SplashScreen(navController: NavController) {
             )
         }
 
-        // Pistón animado subiendo y bajando
         PistonLoadingAnimation(
             message = "Iniciando sistema..."
         )
 
-        // Pie de pantalla
         Text(
             text = "v1.0.0 · MotorLog Mobile",
             fontSize = 11.sp,

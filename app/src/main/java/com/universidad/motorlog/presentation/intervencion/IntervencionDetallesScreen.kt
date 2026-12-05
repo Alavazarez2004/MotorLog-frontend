@@ -1,5 +1,8 @@
 package com.universidad.motorlog.presentation.intervencion
 
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,12 +25,11 @@ import com.universidad.motorlog.presentation.intervencion.components.StepperHead
 import com.universidad.motorlog.ui.theme.*
 
 @Composable
-fun IntervencionDetallesScreen(navController: NavController) {
-    var notes by remember { mutableStateOf("Registré el montaje del par de luces y un interruptor de 3 posiciones.\nEtiquetas anotadas: blanco, ámbar y común.") }
-    var partNum by remember { mutableStateOf("LED-DC-02") }
-    var compatibility by remember { mutableStateOf("Yamaha MT-07 2022 · por verificar") }
-    var provider by remember { mutableStateOf("Motoeléctrica Centro") }
-    var cost by remember { mutableStateOf("$1,680.00 MXN") }
+fun IntervencionDetallesScreen(
+    navController: NavController,
+    maintenanceViewModel: MaintenanceViewModel
+) {
+    val draft by maintenanceViewModel.draft.collectAsState()
 
     Column(
         modifier = Modifier
@@ -48,11 +50,12 @@ fun IntervencionDetallesScreen(navController: NavController) {
             StepperHeader(currentStep = 2)
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text("NOTAS DEL USUARIO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MotorLogTextSecondary)
+            Text("NOTAS DEL USUARIO (OPCIONAL)", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MotorLogTextSecondary)
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
+                value = draft.notes,
+                onValueChange = { v -> maintenanceViewModel.updateDraft { it.copy(notes = v) } },
+                placeholder = { Text("Describe piezas cambiadas, observaciones o ajustes realizados...", fontSize = 12.sp) },
                 modifier = Modifier.fillMaxWidth().height(100.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MotorLogSurface, unfocusedContainerColor = MotorLogSurface)
@@ -60,7 +63,6 @@ fun IntervencionDetallesScreen(navController: NavController) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Alerta informativa
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
@@ -69,16 +71,40 @@ fun IntervencionDetallesScreen(navController: NavController) {
                 Row(modifier = Modifier.padding(12.dp)) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = MotorLogOrange, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Registro, no guía de instalación. Anotaciones del usuario.", fontSize = 11.sp, color = MotorLogOrange)
+                    Text("Todos los campos de esta pantalla son opcionales.", fontSize = 11.sp, color = MotorLogOrange)
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            FormField("Número de parte / referencia anotada", partNum) { partNum = it }
-            FormField("Compatibilidad", compatibility) { compatibility = it }
-            FormField("Proveedor", provider) { provider = it }
-            FormField("Coste total · opcional", cost) { cost = it }
+            FormField("Número de parte / referencia", draft.partNumbers, "Ej. FIL-204") { v ->
+                maintenanceViewModel.updateDraft { it.copy(partNumbers = v) }
+            }
+            FormField("Compatibilidad", draft.compatibility, "Ej. Modelo original / genérico") { v ->
+                maintenanceViewModel.updateDraft { it.copy(compatibility = v) }
+            }
+            FormField("Proveedor o taller", draft.provider, "Ej. Refaccionaria Centro") { v ->
+                maintenanceViewModel.updateDraft { it.copy(provider = v) }
+            }
+            FormField("Coste total (MXN)", draft.cost, "Ej. 850.00", KeyboardType.Decimal) { v ->
+                val filtered = v.filter { it.isDigit() || it == '.' }
+                maintenanceViewModel.updateDraft { it.copy(cost = filtered) }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            FormField("Mecánico o técnico (mano de obra)", draft.mechanicName, "Ej. Don Luis / Mecánica López") { v ->
+                maintenanceViewModel.updateDraft { it.copy(mechanicName = v) }
+            }
+
+            Text("CALIFICACIÓN DEL TRABAJO (1 A 5 ESTRELLAS)", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MotorLogTextSecondary)
+            Spacer(modifier = Modifier.height(6.dp))
+            StarRatingSelector(
+                rating = draft.mechanicRating,
+                onRatingSelected = { newRating ->
+                    maintenanceViewModel.updateDraft { it.copy(mechanicRating = newRating) }
+                }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
         Button(
@@ -96,6 +122,7 @@ fun IntervencionDetallesScreen(navController: NavController) {
 fun FormField(
     label: String,
     value: String,
+    placeholder: String = "",
     keyboardType: KeyboardType = KeyboardType.Text,
     onValueChange: (String) -> Unit
 ) {
@@ -110,6 +137,7 @@ fun FormField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
+            placeholder = { if (placeholder.isNotBlank()) Text(placeholder, fontSize = 12.sp) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             modifier = Modifier.fillMaxWidth(),
@@ -118,6 +146,40 @@ fun FormField(
                 focusedContainerColor = MotorLogSurface,
                 unfocusedContainerColor = MotorLogSurface
             )
+        )
+    }
+}
+@Composable
+fun StarRatingSelector(
+    rating: Int?,
+    onRatingSelected: (Int?) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        for (star in 1..5) {
+            val filled = (rating ?: 0) >= star
+            IconButton(
+                onClick = {
+                    onRatingSelected(if (rating == star) null else star)
+                },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = if (filled) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = "$star estrellas",
+                    tint = if (filled) MotorLogOrange else MotorLogTextSecondary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = rating?.let { "$it / 5" } ?: "Sin calificar",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MotorLogTextSecondary
         )
     }
 }

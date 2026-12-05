@@ -1,5 +1,6 @@
 package com.universidad.motorlog.presentation.bitacora
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,29 +9,59 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.TwoWheeler
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
+import com.universidad.motorlog.data.remote.ApiConfig
 import com.universidad.motorlog.navigation.Screen
+import com.universidad.motorlog.presentation.components.PistonLoadingAnimation
+import com.universidad.motorlog.presentation.garage.GarageViewModel
+import com.universidad.motorlog.presentation.intervencion.BitacoraUiState
+import com.universidad.motorlog.presentation.intervencion.MaintenanceViewModel
 import com.universidad.motorlog.ui.theme.*
 
 @Composable
-fun BitacoraScreen(navController: NavController) {
+fun BitacoraScreen(
+    navController: NavController,
+    garageViewModel: GarageViewModel,
+    maintenanceViewModel: MaintenanceViewModel
+) {
+    val vehicle by garageViewModel.selectedVehicle.collectAsState()
+    val bitacoraState by maintenanceViewModel.bitacoraState.collectAsState()
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Todas") }
+
+    val currentVehicle = vehicle
+    if (currentVehicle == null) {
+        Box(modifier = Modifier.fillMaxSize().background(MotorLogBackground), contentAlignment = Alignment.Center) {
+            Text("Selecciona un vehículo primero", color = MotorLogTextSecondary)
+        }
+        return
+    }
+
+    LaunchedEffect(currentVehicle.id) {
+        maintenanceViewModel.loadLogs(currentVehicle.id)
+    }
+
+    val isMoto = currentVehicle.type?.contains("moto", ignoreCase = true) == true
+    val vehicleIcon = if (isMoto) Icons.Default.TwoWheeler else Icons.Default.DirectionsCar
+    val serverBase = ApiConfig.BASE_URL.trimEnd('/')
+    val vehiclePhotoUrl = currentVehicle.photoUrl?.takeIf { it.isNotBlank() }?.let { url ->
+        if (url.startsWith("http")) url else "$serverBase$url"
+    }
 
     Box(
         modifier = Modifier
@@ -42,7 +73,7 @@ fun BitacoraScreen(navController: NavController) {
                 .fillMaxSize()
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 80.dp)
+                .padding(bottom = 84.dp)
         ) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(
@@ -53,110 +84,204 @@ fun BitacoraScreen(navController: NavController) {
                 IconButton(onClick = { navController.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
                 }
-                Text("YAMAHA MT-07", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MotorLogTextSecondary)
+                Text(
+                    text = "${currentVehicle.make} ${currentVehicle.model}".uppercase(),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MotorLogTextSecondary
+                )
             }
 
             Text("Bitácora", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MotorLogTextPrimary)
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Tarjeta vehículo cabecera
+            // Tarjeta vehículo cabecera real
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFEEEEEE)
+                color = MotorLogSurface,
+                border = BorderStroke(1.dp, MotorLogBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .background(Color.Gray, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.TwoWheeler, contentDescription = null, tint = Color.White)
+                    if (vehiclePhotoUrl != null) {
+                        AsyncImage(
+                            model = vehiclePhotoUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(MotorLogOrange.copy(alpha = 0.12f), RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(vehicleIcon, contentDescription = null, tint = MotorLogOrange)
+                        }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Yamaha MT-07", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("2022 · 689 cc", fontSize = 11.sp, color = MotorLogTextSecondary)
+                        Text("${currentVehicle.make} ${currentVehicle.model}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("${currentVehicle.year} · ${currentVehicle.mileage} km", fontSize = 11.sp, color = MotorLogTextSecondary)
                     }
-                    Icon(Icons.Default.TwoWheeler, contentDescription = null, tint = MotorLogTextSecondary)
+                    Icon(vehicleIcon, contentDescription = null, tint = MotorLogTextSecondary)
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Buscador
-            Text("Buscar en este vehículo", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MotorLogTextPrimary)
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Pieza, referencia o proveedor", fontSize = 12.sp) },
-                trailingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MotorLogSurface, unfocusedContainerColor = MotorLogSurface)
-            )
+            when (val state = bitacoraState) {
+                is BitacoraUiState.Loading -> {
+                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                        PistonLoadingAnimation(message = "Cargando historial...")
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                is BitacoraUiState.Error -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(state.message, color = MotorLogError, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = { maintenanceViewModel.loadLogs(currentVehicle.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = MotorLogOrange)
+                        ) {
+                            Text("Reintentar")
+                        }
+                    }
+                }
 
-            // Chips de Filtro
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChipItem("Todas - 3", selectedFilter == "Todas") { selectedFilter = "Todas" }
-                FilterChipItem("Preventiva", selectedFilter == "Preventiva") { selectedFilter = "Preventiva" }
-                FilterChipItem("Correctiva", selectedFilter == "Correctiva") { selectedFilter = "Correctiva" }
-                FilterChipItem("Modif.", selectedFilter == "Modif.") { selectedFilter = "Modif." }
+                is BitacoraUiState.Success -> {
+                    if (state.logs.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp, horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(64.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MotorLogOrange.copy(alpha = 0.12f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Build, contentDescription = null, tint = MotorLogOrange, modifier = Modifier.size(30.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "Bitácora sin registros",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MotorLogTextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Aún no tienes intervenciones registradas para ${currentVehicle.make} ${currentVehicle.model}. Añade tu primer mantenimiento o modificación abajo.",
+                                fontSize = 12.sp,
+                                color = MotorLogTextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        Text("Buscar en este vehículo", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MotorLogTextPrimary)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Título, pieza, referencia o proveedor", fontSize = 12.sp) },
+                            trailingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MotorLogSurface,
+                                unfocusedContainerColor = MotorLogSurface
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChipItem("Todas · ${state.logs.size}", selectedFilter == "Todas") { selectedFilter = "Todas" }
+                            FilterChipItem("Preventiva", selectedFilter == "Preventiva") { selectedFilter = "Preventiva" }
+                            FilterChipItem("Correctiva", selectedFilter == "Correctiva") { selectedFilter = "Correctiva" }
+                            FilterChipItem("Modif.", selectedFilter == "Modif.") { selectedFilter = "Modif." }
+                        }
+
+                        val filteredLogs = state.logs.filter { item ->
+                            val matchesCategory = when (selectedFilter) {
+                                "Preventiva" -> item.category.equals("PREVENTIVO", ignoreCase = true)
+                                "Correctiva" -> item.category.equals("CORRECTIVO", ignoreCase = true)
+                                "Modif." -> item.category.equals("MODIFICACION", ignoreCase = true)
+                                else -> true
+                            }
+                            val q = searchQuery.trim()
+                            val matchesQuery = q.isBlank() ||
+                                    item.title.contains(q, ignoreCase = true) ||
+                                    (item.partNumbers?.contains(q, ignoreCase = true) == true) ||
+                                    (item.provider?.contains(q, ignoreCase = true) == true) ||
+                                    (item.description?.contains(q, ignoreCase = true) == true)
+                            matchesCategory && matchesQuery
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text("MÁS RECIENTE PRIMERO (${filteredLogs.size})", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MotorLogTextSecondary)
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (filteredLogs.isEmpty()) {
+                            Text(
+                                text = "Ninguna intervención coincide con tu búsqueda o filtro.",
+                                fontSize = 12.sp,
+                                color = MotorLogTextSecondary,
+                                modifier = Modifier.padding(vertical = 20.dp)
+                            )
+                        } else {
+                            filteredLogs.forEach { logItem ->
+                                val isMod = logItem.category.equals("MODIFICACION", ignoreCase = true)
+                                val labelCat = MaintenanceViewModel.categoryApiToUi(logItem.category)
+                                val evCount = logItem.evidenceUrls.size
+                                val evText = when (evCount) {
+                                    0 -> "Sin evidencias"
+                                    1 -> "1 evidencia"
+                                    else -> "$evCount evidencias"
+                                }
+                                val providerText = logItem.provider?.takeIf { it.isNotBlank() } ?: "Registro personal"
+
+                                TimelineCard(
+                                    category = labelCat,
+                                    title = logItem.title,
+                                    dateInfo = "${logItem.date} · ${logItem.mileage} km",
+                                    details = "$evText · $providerText",
+                                    icon = if (isMod) Icons.Default.FlashOn else Icons.Default.Build,
+                                    badgeBg = if (isMod) MotorLogOrange.copy(alpha = 0.15f) else Color(0xFFE8EAEF),
+                                    badgeTextColor = if (isMod) MotorLogOrange else MotorLogTextSecondary,
+                                    onClick = {
+                                        maintenanceViewModel.selectLog(logItem, fromCreation = false)
+                                        navController.navigate(Screen.IntervencionDetalle.route)
+                                    }
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
+                    }
+                }
             }
-
-            Spacer(modifier = Modifier.height(20.dp))
-            Text("2026 · MÁS RECIENTE PRIMERO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MotorLogTextSecondary)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Cronología Items
-            TimelineCard(
-                category = "Modificación",
-                title = "Luces auxiliares de doble color",
-                dateInfo = "24 OCT 2026 · 18,458 km",
-                details = "2 evidencias · Motoeléctrica Centro",
-                icon = Icons.Default.FlashOn,
-                badgeBg = MotorLogOrange.copy(alpha = 0.15f),
-                badgeTextColor = MotorLogOrange,
-                onClick = { navController.navigate(Screen.IntervencionDetalle.route) }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            TimelineCard(
-                category = "Preventiva",
-                title = "Cambio de aceite y filtro",
-                dateInfo = "12 SEP 2026 · 18,000 km",
-                details = "1 evidencia · Servicio registrado",
-                icon = Icons.Default.Build,
-                badgeBg = Color(0xFFE8EAEF),
-                badgeTextColor = MotorLogTextSecondary,
-                onClick = { navController.navigate(Screen.IntervencionDetalle.route) }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            TimelineCard(
-                category = "Preventiva",
-                title = "Limpieza y ajuste de cadena",
-                dateInfo = "20 AGO 2026 · 17,200 km",
-                details = "1 evidencia · Notas de revisión",
-                icon = Icons.Default.Build,
-                badgeBg = Color(0xFFE8EAEF),
-                badgeTextColor = MotorLogTextSecondary,
-                onClick = { navController.navigate(Screen.IntervencionDetalle.route) }
-            )
         }
 
-        // Botón inferior fijo
         Button(
-            onClick = { navController.navigate(Screen.IntervencionDatos.route) },
+            onClick = {
+                maintenanceViewModel.startNewDraft(defaultMileage = currentVehicle.mileage)
+                navController.navigate(Screen.IntervencionDatos.route)
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -207,7 +332,7 @@ fun TimelineCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = MotorLogSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MotorLogBorder)
+            border = BorderStroke(1.dp, MotorLogBorder)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

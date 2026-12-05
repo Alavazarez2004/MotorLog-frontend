@@ -126,6 +126,7 @@ fun BiometricsScreen(
 
             OutlinedButton(
                 onClick = {
+                    sessionManager.clearPendingBiometricCredentials()
                     navController.navigate(Screen.Garage.route) {
                         popUpTo(Screen.Welcome.route) { inclusive = true }
                     }

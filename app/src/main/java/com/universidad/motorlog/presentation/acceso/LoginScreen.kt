@@ -47,7 +47,13 @@ fun LoginScreen(
     LaunchedEffect(uiState) {
         if (uiState is AuthUiState.Success) {
             authViewModel.resetState()
-            navController.navigate(Screen.Garage.route) {
+            val loggedEmail = sessionManager.getActiveEmail() ?: email.trim().lowercase()
+            val destino = if (!sessionManager.isBiometricEnabledFor(loggedEmail)) {
+                Screen.Biometrics.route
+            } else {
+                Screen.Garage.route
+            }
+            navController.navigate(destino) {
                 popUpTo(Screen.Welcome.route) { inclusive = true }
             }
         }
